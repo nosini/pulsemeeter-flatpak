@@ -21,6 +21,8 @@
 - `scripts/prepare-repository.sh`: signs tested builds for publishing.
 - `scripts/update-upstream.sh`: proposes updates while keeping fixes on an
   open update branch.
+- `scripts/release-update.sh`: tags a merged update and starts its
+  publishing build.
 - `scripts/filter-requirements.py`: evaluates dependency markers for the
   runtime's Python and target architectures.
 - `scripts/tests/`: regression tests for the packaging scripts.
@@ -314,23 +316,36 @@ gh workflow run publish.yml --repo nosini/flatpak-repo --ref main
 `.github/workflows/update.yml` runs
 [flatpak-external-data-checker](https://github.com/flathub-infra/flatpak-external-data-checker)
 every Monday at 05:17 UTC, and on manual runs. It follows the
-`x-checker-data` of each source in the manifest: for Pulsemeeter, the
-newest upstream tag matching `tag-pattern`, which leaves out prereleases;
-for Babel, the newest wheel on PyPI. If anything is newer, it updates the
-pins and adds a release to the metainfo file, pushes the change to the
+`x-checker-data` of each source in the manifest: for Pulsemeeter, the newest
+upstream tag matching `tag-pattern`, which leaves out prereleases; for
+Babel, the newest wheel on PyPI. If anything is newer, it updates the pins
+and adds a release to the metainfo file, pushes the change to the
 `update/upstream` branch, opens a pull request and starts the Flatpak build
-of that branch. Its result shows on the pull request. After merging,
-push a version tag at the merged commit to build and publish the
-update. The new release entry only has a version and a date; add upstream's
-release notes on the update branch.
+of that branch. Its result shows on the pull request. The new release entry
+only has a version and a date; add upstream's release notes on the update
+branch before merging.
+
+Merging the pull request releases the update. With `PUBLISH_FLATPAK` set,
+`.github/workflows/release-update.yml` tags the merge commit and starts the
+publishing build of that tag, which publishes the repository and creates the
+GitHub Release like a pushed tag. The tag is `v` followed by the newest
+version in the metainfo file, such as `v2.2.0`. When that tag exists
+already, as after an update of Babel alone, the merge becomes the next
+packaging revision, such as `v2.2.0-1`. To release a merged update again,
+for example after a failed build, run **Release update** manually with the
+pull request's number; it reuses a tag already on the merge commit. Set the
+variable `RELEASE_UPDATES` to `false` to tag updates by hand instead.
 
 The workflow needs **Allow GitHub Actions to create and approve pull
 requests** under **Settings → Actions → General**.
 
 To merge updates without review, set the variable `AUTO_MERGE_UPDATES` to
 `true`. The workflow then waits for the build and merges the pull request
-when the build and the installed-app checks pass. Push a version tag
-afterwards to ship it. A failed build leaves the pull request open.
+when the build and the installed-app checks pass. A merge made by a workflow
+doesn't start other workflows, so the update workflow starts **Release
+update** itself. With publishing enabled, upstream releases are then
+published without anyone reviewing them. A failed build leaves the pull
+request open.
 
 Changes pushed to `update/upstream` by anyone but the workflow are kept:
 while the pull request is open, later runs commit newer releases on top of
